@@ -10,6 +10,7 @@ Use Python 3.12+ and `uv`:
 uv sync
 uv run tracewise init
 uv run tracewise doctor
+uv run tracewise context build
 ```
 
 `tracewise init` must run inside a Git repository. It creates a project-local
@@ -19,6 +20,9 @@ modify an existing workspace.
 
 `tracewise doctor` validates the project-local configuration without revealing
 its contents or contacting Supabase or model providers.
+
+`tracewise context build` creates a local, versioned manifest of Git-tracked
+files while excluding `.env` files and Tracewise artifacts.
 
 ## Current scope
 

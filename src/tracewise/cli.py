@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import subprocess
 import tomllib
 from pathlib import Path
 from typing import Annotated
@@ -7,6 +8,7 @@ from typing import Annotated
 import typer
 from pydantic import ValidationError
 
+from tracewise.context import build_snapshot
 from tracewise.project import (
     GitRepositoryNotFoundError,
     WorkspaceAlreadyExistsError,
@@ -17,6 +19,8 @@ from tracewise.project import (
 )
 
 app = typer.Typer(add_completion=False, no_args_is_help=True)
+context_app = typer.Typer(no_args_is_help=True)
+app.add_typer(context_app, name="context")
 
 
 @app.command()
@@ -60,3 +64,20 @@ def doctor(
         raise typer.Exit(code=1) from None
 
     typer.echo("Tracewise configuration is valid.")
+
+
+@context_app.command("build")
+def build_context() -> None:
+    try:
+        root = find_git_root(Path("."))
+        load_initialized_project(root)
+        manifest_path = build_snapshot(root)
+    except (
+        GitRepositoryNotFoundError,
+        WorkspaceNotFoundError,
+        subprocess.CalledProcessError,
+    ):
+        typer.echo("Unable to build Tracewise context.", err=True)
+        raise typer.Exit(code=1) from None
+
+    typer.echo(f"Built context snapshot at {manifest_path}.")

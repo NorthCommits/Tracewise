@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+import subprocess
 import tomllib
 from pathlib import Path
 from uuid import UUID
@@ -103,3 +105,33 @@ def test_doctor_reports_an_invalid_local_configuration(
 
     assert result.exit_code == 1
     assert "Invalid Tracewise configuration" in result.output
+
+
+def test_context_build_creates_a_redacted_file_snapshot(
+    tmp_path: Path, monkeypatch: MonkeyPatch
+) -> None:
+    repository = tmp_path / "agent-project"
+    repository.mkdir()
+    subprocess.run(["git", "init"], cwd=repository, check=True)
+    (repository / "agent.py").write_text("print('hello')\n")
+    (repository / ".env").write_text("API_KEY=not-for-snapshots\n")
+    subprocess.run(["git", "add", "agent.py", "-f", ".env"], cwd=repository, check=True)
+    monkeypatch.chdir(repository)
+    assert runner.invoke(app, ["init"]).exit_code == 0
+
+    result = runner.invoke(app, ["context", "build"])
+
+    assert result.exit_code == 0
+    current = tomllib.loads(
+        (repository / ".tracewise" / "context" / "current.toml").read_text()
+    )
+    manifest_path = (
+        repository
+        / ".tracewise"
+        / "context"
+        / "snapshots"
+        / current["snapshot"]["id"]
+        / "manifest.json"
+    )
+    manifest = json.loads(manifest_path.read_text())
+    assert [entry["path"] for entry in manifest["files"]] == ["agent.py"]
