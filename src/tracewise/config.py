@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+import tomllib
+from pathlib import Path
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -24,3 +26,8 @@ def render_project_config(config: ProjectConfig) -> str:
             "",
         )
     )
+
+
+def load_project_config(path: Path) -> ProjectConfig:
+    contents = tomllib.loads(path.read_text())
+    return ProjectConfig.model_validate(contents.get("project", {}))

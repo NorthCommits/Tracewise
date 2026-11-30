@@ -3,7 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 from uuid import uuid4
 
-from tracewise.config import ProjectConfig, render_project_config
+from tracewise.config import ProjectConfig, load_project_config, render_project_config
 
 WORKSPACE_DIRECTORIES = ("context", "traces", "cases", "candidates", "cache")
 GITIGNORE_SECTION = "# Tracewise\n.tracewise/\n"
@@ -14,6 +14,10 @@ class GitRepositoryNotFoundError(ValueError):
 
 
 class WorkspaceAlreadyExistsError(FileExistsError):
+    pass
+
+
+class WorkspaceNotFoundError(FileNotFoundError):
     pass
 
 
@@ -43,6 +47,13 @@ def initialize_project(root: Path) -> Path:
     (workspace / "config.toml").write_text(render_project_config(config))
     add_workspace_to_gitignore(root)
     return workspace
+
+
+def load_initialized_project(root: Path) -> ProjectConfig:
+    config_path = root / ".tracewise" / "config.toml"
+    if not config_path.is_file():
+        raise WorkspaceNotFoundError(config_path)
+    return load_project_config(config_path)
 
 
 def add_workspace_to_gitignore(root: Path) -> None:

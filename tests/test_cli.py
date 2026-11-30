@@ -75,3 +75,31 @@ def test_init_never_overwrites_an_existing_workspace(
     assert result.exit_code == 1
     assert "already exists" in result.output
     assert config_path.read_text() == "user-owned configuration"
+
+
+def test_doctor_reports_a_valid_local_configuration(
+    tmp_path: Path, monkeypatch: MonkeyPatch
+) -> None:
+    repository = create_repository(tmp_path / "agent-project")
+    monkeypatch.chdir(repository)
+    assert runner.invoke(app, ["init"]).exit_code == 0
+
+    result = runner.invoke(app, ["doctor"])
+
+    assert result.exit_code == 0
+    assert "configuration is valid" in result.output
+
+
+def test_doctor_reports_an_invalid_local_configuration(
+    tmp_path: Path, monkeypatch: MonkeyPatch
+) -> None:
+    repository = create_repository(tmp_path / "agent-project")
+    config_path = repository / ".tracewise" / "config.toml"
+    config_path.parent.mkdir()
+    config_path.write_text("[project]\nschema_version = 'invalid'\n")
+    monkeypatch.chdir(repository)
+
+    result = runner.invoke(app, ["doctor"])
+
+    assert result.exit_code == 1
+    assert "Invalid Tracewise configuration" in result.output
