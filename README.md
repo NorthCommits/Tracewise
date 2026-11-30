@@ -1,0 +1,23 @@
+# Tracewise
+
+Tracewise is a local-first reliability and controlled-improvement system for AI-agent projects.
+
+## Development
+
+Use Python 3.12+ and `uv`:
+
+```sh
+uv sync
+uv run tracewise init
+```
+
+`tracewise init` must run inside a Git repository. It creates a project-local
+`.tracewise/` workspace containing non-secret configuration and local artifact
+directories. It adds a Tracewise-managed `.gitignore` rule and refuses to
+modify an existing workspace.
+
+## Current scope
+
+The implemented foundation includes local project initialization and the
+Supabase project-ownership migration. Context extraction, trace ingestion,
+diagnosis, evaluation, and candidate lifecycle commands are still pending.

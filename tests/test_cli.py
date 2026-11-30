@@ -1,0 +1,77 @@
+from __future__ import annotations
+
+import tomllib
+from pathlib import Path
+from uuid import UUID
+
+from pytest import MonkeyPatch
+from typer.testing import CliRunner
+
+from tracewise.cli import app
+
+runner = CliRunner()
+
+
+def create_repository(path: Path) -> Path:
+    (path / ".git").mkdir(parents=True)
+    return path
+
+
+def test_init_creates_a_project_local_workspace(
+    tmp_path: Path, monkeypatch: MonkeyPatch
+) -> None:
+    repository = create_repository(tmp_path / "agent-project")
+    monkeypatch.chdir(repository)
+
+    result = runner.invoke(app, ["init"])
+
+    assert result.exit_code == 0
+    workspace = repository / ".tracewise"
+    config = tomllib.loads((workspace / "config.toml").read_text())
+    assert config["project"]["display_name"] == "agent-project"
+    assert UUID(config["project"]["id"])
+    assert config["project"]["schema_version"] == 1
+    for directory in ("context", "traces", "cases", "candidates", "cache"):
+        assert (workspace / directory).is_dir()
+
+
+def test_init_adds_a_tracewise_gitignore_section_without_replacing_rules(
+    tmp_path: Path, monkeypatch: MonkeyPatch
+) -> None:
+    repository = create_repository(tmp_path / "agent-project")
+    ignore_path = repository / ".gitignore"
+    ignore_path.write_text("node_modules/\n")
+    monkeypatch.chdir(repository)
+
+    result = runner.invoke(app, ["init"])
+
+    assert result.exit_code == 0
+    assert ignore_path.read_text() == "node_modules/\n\n# Tracewise\n.tracewise/\n"
+
+
+def test_init_requires_a_git_repository(
+    tmp_path: Path, monkeypatch: MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+
+    result = runner.invoke(app, ["init"])
+
+    assert result.exit_code == 1
+    assert "Git repository" in result.output
+    assert not (tmp_path / ".tracewise").exists()
+
+
+def test_init_never_overwrites_an_existing_workspace(
+    tmp_path: Path, monkeypatch: MonkeyPatch
+) -> None:
+    repository = create_repository(tmp_path / "agent-project")
+    config_path = repository / ".tracewise" / "config.toml"
+    config_path.parent.mkdir()
+    config_path.write_text("user-owned configuration")
+    monkeypatch.chdir(repository)
+
+    result = runner.invoke(app, ["init"])
+
+    assert result.exit_code == 1
+    assert "already exists" in result.output
+    assert config_path.read_text() == "user-owned configuration"
