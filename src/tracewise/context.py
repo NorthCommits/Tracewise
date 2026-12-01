@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ast
+import fnmatch
 import hashlib
 import json
 import subprocess
@@ -21,7 +22,7 @@ def build_snapshot(root: Path) -> Path:
             if (
                 relative_path.name != ".env"
                 and ".tracewise" not in relative_path.parts
-                and relative_path.as_posix() not in ignored_paths
+                and not is_tracewise_ignored(relative_path, ignored_paths)
             ):
                 content = (root / relative_path).read_bytes()
                 files.append(
@@ -62,6 +63,10 @@ def tracewise_ignored_paths(root: Path) -> set[str]:
         for line in (item.strip() for item in ignore_path.read_text().splitlines())
         if line and not line.startswith("#")
     }
+
+
+def is_tracewise_ignored(path: Path, patterns: set[str]) -> bool:
+    return any(fnmatch.fnmatch(path.as_posix(), pattern) for pattern in patterns)
 
 
 def git_commit(root: Path) -> str | None:

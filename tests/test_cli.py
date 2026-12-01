@@ -283,3 +283,34 @@ def test_context_build_honors_tracewiseignore(
     )
     paths = [entry["path"] for entry in json.loads(manifest_path.read_text())["files"]]
     assert paths == [".tracewiseignore", "agent.py"]
+
+
+def test_context_build_honors_tracewiseignore_globs(
+    tmp_path: Path, monkeypatch: MonkeyPatch
+) -> None:
+    repository = tmp_path / "agent-project"
+    repository.mkdir()
+    subprocess.run(["git", "init"], cwd=repository, check=True)
+    (repository / "fixtures").mkdir()
+    (repository / "fixtures" / "trace.py").write_text("pass\n")
+    (repository / "agent.py").write_text("pass\n")
+    (repository / ".tracewiseignore").write_text("fixtures/**\n")
+    subprocess.run(["git", "add", "."], cwd=repository, check=True)
+    monkeypatch.chdir(repository)
+    assert runner.invoke(app, ["init"]).exit_code == 0
+
+    assert runner.invoke(app, ["context", "build"]).exit_code == 0
+
+    current = tomllib.loads(
+        (repository / ".tracewise" / "context" / "current.toml").read_text()
+    )
+    manifest_path = (
+        repository
+        / ".tracewise"
+        / "context"
+        / "snapshots"
+        / current["snapshot"]["id"]
+        / "manifest.json"
+    )
+    paths = [entry["path"] for entry in json.loads(manifest_path.read_text())["files"]]
+    assert paths == [".tracewiseignore", "agent.py"]
