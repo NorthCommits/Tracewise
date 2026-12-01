@@ -208,3 +208,44 @@ def test_context_build_extracts_python_import_relationships(
         ("json", "import", 1),
         ("pathlib.Path", "import", 2),
     ]
+
+
+def test_context_build_pins_the_git_commit_when_available(
+    tmp_path: Path, monkeypatch: MonkeyPatch
+) -> None:
+    repository = tmp_path / "agent-project"
+    repository.mkdir()
+    subprocess.run(["git", "init"], cwd=repository, check=True)
+    subprocess.run(
+        ["git", "config", "user.email", "test@example.test"], cwd=repository, check=True
+    )
+    subprocess.run(
+        ["git", "config", "user.name", "Tracewise Test"], cwd=repository, check=True
+    )
+    (repository / "agent.py").write_text("pass\n")
+    subprocess.run(["git", "add", "agent.py"], cwd=repository, check=True)
+    subprocess.run(["git", "commit", "-m", "fixture"], cwd=repository, check=True)
+    expected_commit = subprocess.run(
+        ["git", "rev-parse", "HEAD"],
+        cwd=repository,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    monkeypatch.chdir(repository)
+    assert runner.invoke(app, ["init"]).exit_code == 0
+
+    assert runner.invoke(app, ["context", "build"]).exit_code == 0
+
+    current = tomllib.loads(
+        (repository / ".tracewise" / "context" / "current.toml").read_text()
+    )
+    manifest_path = (
+        repository
+        / ".tracewise"
+        / "context"
+        / "snapshots"
+        / current["snapshot"]["id"]
+        / "manifest.json"
+    )
+    assert json.loads(manifest_path.read_text())["git_commit"] == expected_commit

@@ -33,7 +33,11 @@ def build_snapshot(root: Path) -> Path:
     snapshot_directory.mkdir(parents=True)
     manifest_path = snapshot_directory / "manifest.json"
     manifest_path.write_text(
-        json.dumps({"id": snapshot_id, "files": files}, indent=2) + "\n"
+        json.dumps(
+            {"id": snapshot_id, "git_commit": git_commit(root), "files": files},
+            indent=2,
+        )
+        + "\n"
     )
     (snapshot_directory / "graph.jsonl").write_text(
         "".join(json.dumps(entity) + "\n" for entity in entities)
@@ -42,6 +46,20 @@ def build_snapshot(root: Path) -> Path:
         f'[snapshot]\nid = "{snapshot_id}"\n'
     )
     return manifest_path
+
+
+def git_commit(root: Path) -> str | None:
+    try:
+        result = subprocess.run(
+            ["git", "rev-parse", "--verify", "HEAD"],
+            cwd=root,
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+    except subprocess.CalledProcessError:
+        return None
+    return result.stdout.strip()
 
 
 def extract_python_symbols(path: Path, content: bytes) -> list[dict[str, object]]:
