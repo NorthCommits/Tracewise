@@ -493,3 +493,47 @@ def test_context_build_extracts_direct_python_calls(
         "line": 6,
         "path": "agent.py",
     } in entities
+
+
+def test_traces_import_jsonl_persists_a_redacted_snapshot_pinned_report(
+    tmp_path: Path, monkeypatch: MonkeyPatch
+) -> None:
+    repository = tmp_path / "agent-project"
+    repository.mkdir()
+    subprocess.run(["git", "init"], cwd=repository, check=True)
+    (repository / "agent.py").write_text("pass\n")
+    subprocess.run(["git", "add", "agent.py"], cwd=repository, check=True)
+    trace_path = repository / "trace.jsonl"
+    trace_path.write_text(
+        json.dumps(
+            {
+                "run_id": "run-1",
+                "event_type": "model_call",
+                "api_key": "sensitive",
+            }
+        )
+        + "\n"
+    )
+    monkeypatch.chdir(repository)
+    assert runner.invoke(app, ["init"]).exit_code == 0
+    config_path = repository / ".tracewise" / "config.toml"
+    config_path.write_text(
+        config_path.read_text().replace(
+            "redacted_fields = []", 'redacted_fields = ["api_key"]'
+        )
+    )
+    assert runner.invoke(app, ["context", "build"]).exit_code == 0
+
+    result = runner.invoke(app, ["traces", "import-jsonl", "trace.jsonl"])
+
+    assert result.exit_code == 0
+    assert "Imported 1 trace event" in result.output
+    imports_path = repository / ".tracewise" / "traces" / "imports"
+    report_paths = list(imports_path.glob("*.json"))
+    assert len(report_paths) == 1
+    report = json.loads(report_paths[0].read_text())
+    current = tomllib.loads(
+        (repository / ".tracewise" / "context" / "current.toml").read_text()
+    )
+    assert report["snapshot_id"] == current["snapshot"]["id"]
+    assert report["events"][0]["metadata"] == {"api_key": "[REDACTED]"}

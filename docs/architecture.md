@@ -88,7 +88,7 @@ Supabase stores references and redacted metadata by default, not project source
 or raw trace payloads. A source excerpt may leave the machine only when an
 operation's policy permits it and the user can inspect the outbound request.
 
-## Supabase authorization baseline
+## Supabase authorization and trace-ingestion baseline
 
 The first Supabase migration establishes `projects` and `project_members`.
 Every project has an authenticated owner and explicit memberships with
@@ -99,6 +99,15 @@ protected by its own RLS rules. The initial migration allows membership
 creation but intentionally omits client-side membership updates and deletion;
 role-management workflows will be added only with explicit lifecycle and audit
 rules.
+
+The trace-ingestion migration adds `context_snapshots`, `trace_runs`,
+`trace_spans`, and `feedback_events`. Each row is project-scoped, every table
+has RLS enabled, authenticated members may read, and owners, admins, and
+editors may write. The migration does not grant client-side delete privileges.
+Composite foreign keys keep snapshot, run, span, and feedback records in the
+same project. The CLI currently writes redacted normalized import reports to
+`.tracewise/traces/imports/` through a persistence port; it does not contact
+Supabase or upload trace payloads during import.
 
 ## Domain model and provenance
 

@@ -17,10 +17,13 @@ from tracewise.project import (
     initialize_project,
     load_initialized_project,
 )
+from tracewise.traces import ingest_jsonl, write_import_report
 
 app = typer.Typer(add_completion=False, no_args_is_help=True)
 context_app = typer.Typer(no_args_is_help=True)
+traces_app = typer.Typer(no_args_is_help=True)
 app.add_typer(context_app, name="context")
+app.add_typer(traces_app, name="traces")
 
 
 @app.command()
@@ -85,3 +88,43 @@ def build_context() -> None:
         raise typer.Exit(code=1) from None
 
     typer.echo(f"Built context snapshot at {manifest_path}.")
+
+
+@traces_app.command("import-jsonl")
+def import_jsonl_command(
+    path: Annotated[Path, typer.Argument(help="Path to a JSONL trace file.")],
+) -> None:
+    try:
+        root = find_git_root(Path("."))
+        config = load_initialized_project(root)
+        snapshot_id = current_snapshot_id(root)
+        report = ingest_jsonl(path, snapshot_id, set(config.redacted_fields))
+        write_import_report(root, report)
+    except (
+        FileNotFoundError,
+        GitRepositoryNotFoundError,
+        OSError,
+        ValueError,
+        WorkspaceNotFoundError,
+        tomllib.TOMLDecodeError,
+        ValidationError,
+    ):
+        typer.echo("Unable to import JSONL traces.", err=True)
+        raise typer.Exit(code=1) from None
+
+    typer.echo(
+        "Imported "
+        f"{len(report.events)} trace event(s); "
+        f"invalid lines: {len(report.invalid_lines)}; "
+        f"duplicate lines: {len(report.duplicate_lines)}."
+    )
+
+
+def current_snapshot_id(root: Path) -> str:
+    current = tomllib.loads(
+        (root / ".tracewise" / "context" / "current.toml").read_text()
+    ).get("snapshot", {})
+    snapshot_id = current.get("id")
+    if not isinstance(snapshot_id, str):
+        raise ValueError("No current context snapshot.")
+    return snapshot_id

@@ -11,6 +11,7 @@ uv sync
 uv run tracewise init
 uv run tracewise doctor
 uv run tracewise context build
+uv run tracewise traces import-jsonl path/to/trace.jsonl
 ```
 
 `tracewise init` must run inside a Git repository. It creates a project-local
@@ -24,12 +25,19 @@ its contents or contacting Supabase or model providers.
 `tracewise context build` creates a local, versioned manifest of Git-tracked
 files while excluding `.env` files and Tracewise artifacts.
 
+`tracewise traces import-jsonl` requires a current context snapshot. It
+normalizes valid JSONL records, redacts configured fields before writing the
+local import report, deduplicates equivalent normalized events, and records
+invalid and duplicate line numbers without retaining raw input.
+
 The generated configuration includes non-secret include/exclude paths, trace
 redaction fields, and the names of the Supabase environment variables. It never
 writes credential values.
 
 ## Current scope
 
-The implemented foundation includes local project initialization and the
-Supabase project-ownership migration. Context extraction, trace ingestion,
-diagnosis, evaluation, and candidate lifecycle commands are still pending.
+The implemented foundation includes local project initialization, deterministic
+context extraction, JSONL trace ingestion, and Supabase ownership and
+trace-ingestion migrations. Diagnosis, evaluation, and candidate lifecycle
+commands are still pending. Trace imports remain local until a future,
+explicitly configured sync operation is introduced.

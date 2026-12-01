@@ -48,7 +48,8 @@ JSONL or framework adapter
   → validate input and deduplicate source/run IDs
   → apply redaction before local retention, persistence, or model use
   → normalize Run, Span, ModelCall, ToolEvent, Feedback, and Outcome
-  → associate the closest known snapshot or record an unresolved association
+  → pin each imported record to the current context snapshot or stop safely
+  → write a redacted local ingestion report with invalid and duplicate counts
   → run deterministic detectors
   → attach feedback and optional evaluator evidence
   → group similar examples and create/update a FailureCase

@@ -170,6 +170,16 @@ security-definer membership helpers to avoid recursive policy evaluation.
 Direct client membership updates and deletion are deliberately excluded from
 this baseline; they require a later audited lifecycle design.
 
+### 6.5 Trace-ingestion migration
+
+The trace-ingestion migration adds `context_snapshots`, `trace_runs`,
+`trace_spans`, and `feedback_events`. Each table has a project identifier,
+RLS, member read access, and owner/admin/editor write access. It grants no
+client delete privilege. Composite foreign keys prevent a run, span, or
+feedback reference from crossing project boundaries. Only redacted metadata or
+payloads belong in these tables; source files and raw JSONL input remain local
+by default.
+
 ## 7. BYO-LLM provider layer
 
 - Define a `ModelProvider` interface for structured completion, supported model metadata, retry behavior, timeout, and usage reporting.
