@@ -175,3 +175,36 @@ def test_context_build_extracts_python_symbols_with_provenance(
         ("Agent.run", "method", 2),
         ("helper", "function", 6),
     ]
+
+
+def test_context_build_extracts_python_import_relationships(
+    tmp_path: Path, monkeypatch: MonkeyPatch
+) -> None:
+    repository = tmp_path / "agent-project"
+    repository.mkdir()
+    subprocess.run(["git", "init"], cwd=repository, check=True)
+    (repository / "agent.py").write_text("import json\nfrom pathlib import Path\n")
+    subprocess.run(["git", "add", "agent.py"], cwd=repository, check=True)
+    monkeypatch.chdir(repository)
+    assert runner.invoke(app, ["init"]).exit_code == 0
+
+    assert runner.invoke(app, ["context", "build"]).exit_code == 0
+
+    current = tomllib.loads(
+        (repository / ".tracewise" / "context" / "current.toml").read_text()
+    )
+    graph_path = (
+        repository
+        / ".tracewise"
+        / "context"
+        / "snapshots"
+        / current["snapshot"]["id"]
+        / "graph.jsonl"
+    )
+    entities = [json.loads(line) for line in graph_path.read_text().splitlines()]
+    assert [
+        (entity["name"], entity["kind"], entity["line"]) for entity in entities
+    ] == [
+        ("json", "import", 1),
+        ("pathlib.Path", "import", 2),
+    ]

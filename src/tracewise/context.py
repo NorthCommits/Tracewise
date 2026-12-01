@@ -86,5 +86,28 @@ class PythonSymbolExtractor(ast.NodeVisitor):
 
     visit_AsyncFunctionDef = visit_FunctionDef
 
+    def visit_Import(self, node: ast.Import) -> None:
+        for alias in node.names:
+            self.entities.append(
+                {
+                    "name": alias.name,
+                    "kind": "import",
+                    "line": node.lineno,
+                    "path": self.path,
+                }
+            )
+
+    def visit_ImportFrom(self, node: ast.ImportFrom) -> None:
+        for alias in node.names:
+            name = ".".join(part for part in (node.module, alias.name) if part)
+            self.entities.append(
+                {
+                    "name": name,
+                    "kind": "import",
+                    "line": node.lineno,
+                    "path": self.path,
+                }
+            )
+
     def qualified_name(self, name: str) -> str:
         return ".".join((*self.class_names, name))
