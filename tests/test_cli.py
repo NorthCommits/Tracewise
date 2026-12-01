@@ -249,3 +249,37 @@ def test_context_build_pins_the_git_commit_when_available(
         / "manifest.json"
     )
     assert json.loads(manifest_path.read_text())["git_commit"] == expected_commit
+
+
+def test_context_build_honors_tracewiseignore(
+    tmp_path: Path, monkeypatch: MonkeyPatch
+) -> None:
+    repository = tmp_path / "agent-project"
+    repository.mkdir()
+    subprocess.run(["git", "init"], cwd=repository, check=True)
+    (repository / "agent.py").write_text("pass\n")
+    (repository / "private.py").write_text("pass\n")
+    (repository / ".tracewiseignore").write_text("private.py\n")
+    subprocess.run(
+        ["git", "add", "agent.py", "private.py", ".tracewiseignore"],
+        cwd=repository,
+        check=True,
+    )
+    monkeypatch.chdir(repository)
+    assert runner.invoke(app, ["init"]).exit_code == 0
+
+    assert runner.invoke(app, ["context", "build"]).exit_code == 0
+
+    current = tomllib.loads(
+        (repository / ".tracewise" / "context" / "current.toml").read_text()
+    )
+    manifest_path = (
+        repository
+        / ".tracewise"
+        / "context"
+        / "snapshots"
+        / current["snapshot"]["id"]
+        / "manifest.json"
+    )
+    paths = [entry["path"] for entry in json.loads(manifest_path.read_text())["files"]]
+    assert paths == [".tracewiseignore", "agent.py"]

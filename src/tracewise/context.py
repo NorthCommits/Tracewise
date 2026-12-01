@@ -14,10 +14,15 @@ def build_snapshot(root: Path) -> Path:
     )
     files = []
     entities = []
+    ignored_paths = tracewise_ignored_paths(root)
     for raw_path in result.stdout.split(b"\0"):
         if raw_path:
             relative_path = Path(raw_path.decode())
-            if relative_path.name != ".env" and ".tracewise" not in relative_path.parts:
+            if (
+                relative_path.name != ".env"
+                and ".tracewise" not in relative_path.parts
+                and relative_path.as_posix() not in ignored_paths
+            ):
                 content = (root / relative_path).read_bytes()
                 files.append(
                     {
@@ -46,6 +51,17 @@ def build_snapshot(root: Path) -> Path:
         f'[snapshot]\nid = "{snapshot_id}"\n'
     )
     return manifest_path
+
+
+def tracewise_ignored_paths(root: Path) -> set[str]:
+    ignore_path = root / ".tracewiseignore"
+    if not ignore_path.is_file():
+        return set()
+    return {
+        line
+        for line in (item.strip() for item in ignore_path.read_text().splitlines())
+        if line and not line.startswith("#")
+    }
 
 
 def git_commit(root: Path) -> str | None:
