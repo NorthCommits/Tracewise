@@ -26,6 +26,19 @@ def import_jsonl(
     ]
 
 
+def import_jsonl_with_report(path: Path) -> tuple[list[TraceEvent], list[int]]:
+    events: list[TraceEvent] = []
+    invalid_lines: list[int] = []
+    for line_number, line in enumerate(path.read_text().splitlines(), start=1):
+        if not line.strip():
+            continue
+        try:
+            events.append(normalize_event(json.loads(line), set()))
+        except (json.JSONDecodeError, ValueError):
+            invalid_lines.append(line_number)
+    return events, invalid_lines
+
+
 def normalize_event(record: dict[str, object], redacted_fields: set[str]) -> TraceEvent:
     fields = {"run_id", "event_type", "provider", "model"}
     metadata = {
