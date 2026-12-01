@@ -5,6 +5,7 @@ import fnmatch
 import hashlib
 import json
 import subprocess
+import tomllib
 from pathlib import Path
 from uuid import uuid4
 
@@ -19,6 +20,7 @@ def build_snapshot(
     )
     files = []
     entities = []
+    parse_errors = []
     ignored_paths = tracewise_ignored_paths(root)
     include_paths = include_paths or {"."}
     excluded_paths = excluded_paths or set()
@@ -41,23 +43,46 @@ def build_snapshot(
                     }
                 )
                 if relative_path.suffix == ".py":
-                    entities.extend(extract_python_symbols(relative_path, content))
+                    parse_error = python_parse_error(relative_path, content)
+                    if parse_error is None:
+                        entities.extend(extract_python_symbols(relative_path, content))
+                    else:
+                        parse_errors.append(parse_error)
+    manifest = {
+        "git_commit": git_commit(root),
+        "files": files,
+        "parse_errors": parse_errors,
+    }
+    checksum = hashlib.sha256(
+        json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    current_path = root / ".tracewise" / "context" / "current.toml"
+    if current_path.is_file():
+        current = tomllib.loads(current_path.read_text()).get("snapshot", {})
+        current_id = current.get("id")
+        if current_id and current.get("checksum") == checksum:
+            return (
+                root
+                / ".tracewise"
+                / "context"
+                / "snapshots"
+                / current_id
+                / "manifest.json"
+            )
+
     snapshot_id = str(uuid4())
     snapshot_directory = root / ".tracewise" / "context" / "snapshots" / snapshot_id
     snapshot_directory.mkdir(parents=True)
     manifest_path = snapshot_directory / "manifest.json"
     manifest_path.write_text(
-        json.dumps(
-            {"id": snapshot_id, "git_commit": git_commit(root), "files": files},
-            indent=2,
-        )
+        json.dumps({"id": snapshot_id, "checksum": checksum, **manifest}, indent=2)
         + "\n"
     )
     (snapshot_directory / "graph.jsonl").write_text(
         "".join(json.dumps(entity) + "\n" for entity in entities)
     )
-    (root / ".tracewise" / "context" / "current.toml").write_text(
-        f'[snapshot]\nid = "{snapshot_id}"\n'
+    current_path.write_text(
+        f'[snapshot]\nid = "{snapshot_id}"\nchecksum = "{checksum}"\n'
     )
     return manifest_path
 
@@ -104,6 +129,16 @@ def extract_python_symbols(path: Path, content: bytes) -> list[dict[str, object]
     extractor = PythonSymbolExtractor(path)
     extractor.visit(tree)
     return extractor.entities
+
+
+def python_parse_error(path: Path, content: bytes) -> dict[str, object] | None:
+    try:
+        ast.parse(content.decode(), filename=path.as_posix())
+    except SyntaxError as error:
+        return {"path": path.as_posix(), "line": error.lineno or 0}
+    except UnicodeDecodeError:
+        return {"path": path.as_posix(), "line": 0}
+    return None
 
 
 class PythonSymbolExtractor(ast.NodeVisitor):

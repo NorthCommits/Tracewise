@@ -390,6 +390,75 @@ def test_context_build_honors_configured_include_paths(
     assert paths == ["src/agent.py"]
 
 
+def test_context_build_reuses_an_unchanged_snapshot(
+    tmp_path: Path, monkeypatch: MonkeyPatch
+) -> None:
+    repository = tmp_path / "agent-project"
+    repository.mkdir()
+    subprocess.run(["git", "init"], cwd=repository, check=True)
+    (repository / "agent.py").write_text("pass\n")
+    subprocess.run(["git", "add", "agent.py"], cwd=repository, check=True)
+    monkeypatch.chdir(repository)
+    assert runner.invoke(app, ["init"]).exit_code == 0
+    assert runner.invoke(app, ["context", "build"]).exit_code == 0
+    current_path = repository / ".tracewise" / "context" / "current.toml"
+    first_snapshot = tomllib.loads(current_path.read_text())["snapshot"]["id"]
+
+    assert runner.invoke(app, ["context", "build"]).exit_code == 0
+
+    assert tomllib.loads(current_path.read_text())["snapshot"]["id"] == first_snapshot
+
+
+def test_context_build_creates_a_new_snapshot_after_a_file_change(
+    tmp_path: Path, monkeypatch: MonkeyPatch
+) -> None:
+    repository = tmp_path / "agent-project"
+    repository.mkdir()
+    subprocess.run(["git", "init"], cwd=repository, check=True)
+    source_path = repository / "agent.py"
+    source_path.write_text("value = 1\n")
+    subprocess.run(["git", "add", "agent.py"], cwd=repository, check=True)
+    monkeypatch.chdir(repository)
+    assert runner.invoke(app, ["init"]).exit_code == 0
+    assert runner.invoke(app, ["context", "build"]).exit_code == 0
+    current_path = repository / ".tracewise" / "context" / "current.toml"
+    first_snapshot = tomllib.loads(current_path.read_text())["snapshot"]["id"]
+    source_path.write_text("value = 2\n")
+
+    assert runner.invoke(app, ["context", "build"]).exit_code == 0
+
+    assert tomllib.loads(current_path.read_text())["snapshot"]["id"] != first_snapshot
+
+
+def test_context_build_records_python_parse_failures(
+    tmp_path: Path, monkeypatch: MonkeyPatch
+) -> None:
+    repository = tmp_path / "agent-project"
+    repository.mkdir()
+    subprocess.run(["git", "init"], cwd=repository, check=True)
+    (repository / "broken.py").write_text("def broken(:\n")
+    subprocess.run(["git", "add", "broken.py"], cwd=repository, check=True)
+    monkeypatch.chdir(repository)
+    assert runner.invoke(app, ["init"]).exit_code == 0
+
+    assert runner.invoke(app, ["context", "build"]).exit_code == 0
+
+    current = tomllib.loads(
+        (repository / ".tracewise" / "context" / "current.toml").read_text()
+    )
+    manifest_path = (
+        repository
+        / ".tracewise"
+        / "context"
+        / "snapshots"
+        / current["snapshot"]["id"]
+        / "manifest.json"
+    )
+    assert json.loads(manifest_path.read_text())["parse_errors"] == [
+        {"path": "broken.py", "line": 1}
+    ]
+
+
 def test_context_build_extracts_direct_python_calls(
     tmp_path: Path, monkeypatch: MonkeyPatch
 ) -> None:
