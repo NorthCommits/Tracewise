@@ -314,3 +314,39 @@ def test_context_build_honors_tracewiseignore_globs(
     )
     paths = [entry["path"] for entry in json.loads(manifest_path.read_text())["files"]]
     assert paths == [".tracewiseignore", "agent.py"]
+
+
+def test_context_build_extracts_direct_python_calls(
+    tmp_path: Path, monkeypatch: MonkeyPatch
+) -> None:
+    repository = tmp_path / "agent-project"
+    repository.mkdir()
+    subprocess.run(["git", "init"], cwd=repository, check=True)
+    (repository / "agent.py").write_text(
+        "def helper() -> None:\n    return None\n\n\ndef run() -> None:\n    helper()\n"
+    )
+    subprocess.run(["git", "add", "agent.py"], cwd=repository, check=True)
+    monkeypatch.chdir(repository)
+    assert runner.invoke(app, ["init"]).exit_code == 0
+
+    assert runner.invoke(app, ["context", "build"]).exit_code == 0
+
+    current = tomllib.loads(
+        (repository / ".tracewise" / "context" / "current.toml").read_text()
+    )
+    graph_path = (
+        repository
+        / ".tracewise"
+        / "context"
+        / "snapshots"
+        / current["snapshot"]["id"]
+        / "graph.jsonl"
+    )
+    entities = [json.loads(line) for line in graph_path.read_text().splitlines()]
+    assert {
+        "source": "run",
+        "target": "helper",
+        "kind": "calls",
+        "line": 6,
+        "path": "agent.py",
+    } in entities

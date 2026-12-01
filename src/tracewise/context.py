@@ -98,6 +98,7 @@ class PythonSymbolExtractor(ast.NodeVisitor):
     def __init__(self, path: Path) -> None:
         self.path = path.as_posix()
         self.class_names: list[str] = []
+        self.function_names: list[str] = []
         self.entities: list[dict[str, object]] = []
 
     def visit_ClassDef(self, node: ast.ClassDef) -> None:
@@ -114,16 +115,33 @@ class PythonSymbolExtractor(ast.NodeVisitor):
         self.class_names.pop()
 
     def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
+        name = self.qualified_name(node.name)
         self.entities.append(
             {
-                "name": self.qualified_name(node.name),
+                "name": name,
                 "kind": "method" if self.class_names else "function",
                 "line": node.lineno,
                 "path": self.path,
             }
         )
+        self.function_names.append(name)
+        self.generic_visit(node)
+        self.function_names.pop()
 
     visit_AsyncFunctionDef = visit_FunctionDef
+
+    def visit_Call(self, node: ast.Call) -> None:
+        if self.function_names and isinstance(node.func, ast.Name):
+            self.entities.append(
+                {
+                    "source": self.function_names[-1],
+                    "target": node.func.id,
+                    "kind": "calls",
+                    "line": node.lineno,
+                    "path": self.path,
+                }
+            )
+        self.generic_visit(node)
 
     def visit_Import(self, node: ast.Import) -> None:
         for alias in node.names:
