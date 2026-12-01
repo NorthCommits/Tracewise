@@ -135,3 +135,43 @@ def test_context_build_creates_a_redacted_file_snapshot(
     )
     manifest = json.loads(manifest_path.read_text())
     assert [entry["path"] for entry in manifest["files"]] == ["agent.py"]
+
+
+def test_context_build_extracts_python_symbols_with_provenance(
+    tmp_path: Path, monkeypatch: MonkeyPatch
+) -> None:
+    repository = tmp_path / "agent-project"
+    repository.mkdir()
+    subprocess.run(["git", "init"], cwd=repository, check=True)
+    (repository / "agent.py").write_text(
+        "class Agent:\n"
+        "    def run(self) -> None:\n"
+        "        return None\n\n\n"
+        "def helper() -> str:\n"
+        "    return 'ok'\n"
+    )
+    subprocess.run(["git", "add", "agent.py"], cwd=repository, check=True)
+    monkeypatch.chdir(repository)
+    assert runner.invoke(app, ["init"]).exit_code == 0
+
+    assert runner.invoke(app, ["context", "build"]).exit_code == 0
+
+    current = tomllib.loads(
+        (repository / ".tracewise" / "context" / "current.toml").read_text()
+    )
+    graph_path = (
+        repository
+        / ".tracewise"
+        / "context"
+        / "snapshots"
+        / current["snapshot"]["id"]
+        / "graph.jsonl"
+    )
+    entities = [json.loads(line) for line in graph_path.read_text().splitlines()]
+    assert [
+        (entity["name"], entity["kind"], entity["line"]) for entity in entities
+    ] == [
+        ("Agent", "class", 1),
+        ("Agent.run", "method", 2),
+        ("helper", "function", 6),
+    ]

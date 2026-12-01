@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ast
 import hashlib
 import json
 import subprocess
@@ -12,6 +13,7 @@ def build_snapshot(root: Path) -> Path:
         ["git", "ls-files", "-z"], cwd=root, check=True, capture_output=True
     )
     files = []
+    entities = []
     for raw_path in result.stdout.split(b"\0"):
         if raw_path:
             relative_path = Path(raw_path.decode())
@@ -24,6 +26,8 @@ def build_snapshot(root: Path) -> Path:
                         "bytes": len(content),
                     }
                 )
+                if relative_path.suffix == ".py":
+                    entities.extend(extract_python_symbols(relative_path, content))
     snapshot_id = str(uuid4())
     snapshot_directory = root / ".tracewise" / "context" / "snapshots" / snapshot_id
     snapshot_directory.mkdir(parents=True)
@@ -31,7 +35,56 @@ def build_snapshot(root: Path) -> Path:
     manifest_path.write_text(
         json.dumps({"id": snapshot_id, "files": files}, indent=2) + "\n"
     )
+    (snapshot_directory / "graph.jsonl").write_text(
+        "".join(json.dumps(entity) + "\n" for entity in entities)
+    )
     (root / ".tracewise" / "context" / "current.toml").write_text(
         f'[snapshot]\nid = "{snapshot_id}"\n'
     )
     return manifest_path
+
+
+def extract_python_symbols(path: Path, content: bytes) -> list[dict[str, object]]:
+    try:
+        tree = ast.parse(content.decode(), filename=path.as_posix())
+    except (SyntaxError, UnicodeDecodeError):
+        return []
+
+    extractor = PythonSymbolExtractor(path)
+    extractor.visit(tree)
+    return extractor.entities
+
+
+class PythonSymbolExtractor(ast.NodeVisitor):
+    def __init__(self, path: Path) -> None:
+        self.path = path.as_posix()
+        self.class_names: list[str] = []
+        self.entities: list[dict[str, object]] = []
+
+    def visit_ClassDef(self, node: ast.ClassDef) -> None:
+        self.entities.append(
+            {
+                "name": self.qualified_name(node.name),
+                "kind": "class",
+                "line": node.lineno,
+                "path": self.path,
+            }
+        )
+        self.class_names.append(node.name)
+        self.generic_visit(node)
+        self.class_names.pop()
+
+    def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
+        self.entities.append(
+            {
+                "name": self.qualified_name(node.name),
+                "kind": "method" if self.class_names else "function",
+                "line": node.lineno,
+                "path": self.path,
+            }
+        )
+
+    visit_AsyncFunctionDef = visit_FunctionDef
+
+    def qualified_name(self, name: str) -> str:
+        return ".".join((*self.class_names, name))
