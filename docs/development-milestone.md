@@ -2,9 +2,9 @@
 
 ## Purpose
 
-This document defines how Tracewise milestones are planned, implemented,
-verified, documented, and delivered. A milestone is complete only when its
-intended behavior is implemented, the agreed verification has passed, the
+This document defines how Tracewise major milestones are planned, implemented,
+verified, documented, and delivered. A major milestone is complete only when
+its intended behavior is implemented, the agreed verification has passed, the
 relevant documentation is accurate, and the verified work is committed and
 pushed to `main`.
 
@@ -13,9 +13,11 @@ pushed to `main`.
 - All Tracewise development happens directly on the `main` branch.
 - Do not create, switch to, or push feature, release, fix, or agent branches.
 - Do not open a pull request as a substitute for milestone delivery.
-- Commit only coherent, reviewable work that belongs to the completed
+- Implement internal slices with focused tests, but keep them uncommitted until
+  their enclosing major milestone is complete.
+- Commit only coherent, reviewable work that belongs to the completed major
   milestone. Do not bundle unrelated workspace changes.
-- After the milestone's required checks pass, commit the work on `main` and
+- After the major milestone's required checks pass, commit the work on `main` and
   push it to the remote `main` branch.
 - If verification fails or is inconclusive, do not push the milestone. Fix the
   issue or record the blocked state before continuing.
@@ -23,7 +25,7 @@ pushed to `main`.
   target remote and `main` branch before performing one and report the pushed
   commit after it succeeds.
 
-## Milestone lifecycle
+## Major milestone lifecycle
 
 ```text
 Define scope

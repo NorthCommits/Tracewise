@@ -33,6 +33,11 @@ def test_init_creates_a_project_local_workspace(
     assert config["project"]["display_name"] == "agent-project"
     assert UUID(config["project"]["id"])
     assert config["project"]["schema_version"] == 1
+    assert config["project"]["include_paths"] == ["."]
+    assert config["project"]["exclude_paths"] == []
+    assert config["project"]["redacted_fields"] == []
+    assert config["project"]["supabase_url_env"] == "SUPABASE_URL"
+    assert config["project"]["supabase_key_env"] == "SUPABASE_ANON_KEY"
     for directory in ("context", "traces", "cases", "candidates", "cache"):
         assert (workspace / directory).is_dir()
 
@@ -314,6 +319,75 @@ def test_context_build_honors_tracewiseignore_globs(
     )
     paths = [entry["path"] for entry in json.loads(manifest_path.read_text())["files"]]
     assert paths == [".tracewiseignore", "agent.py"]
+
+
+def test_context_build_honors_configured_exclusions(
+    tmp_path: Path, monkeypatch: MonkeyPatch
+) -> None:
+    repository = tmp_path / "agent-project"
+    repository.mkdir()
+    subprocess.run(["git", "init"], cwd=repository, check=True)
+    (repository / "agent.py").write_text("pass\n")
+    subprocess.run(["git", "add", "agent.py"], cwd=repository, check=True)
+    monkeypatch.chdir(repository)
+    assert runner.invoke(app, ["init"]).exit_code == 0
+    config_path = repository / ".tracewise" / "config.toml"
+    config_path.write_text(
+        config_path.read_text().replace(
+            "exclude_paths = []", 'exclude_paths = ["agent.py"]'
+        )
+    )
+
+    assert runner.invoke(app, ["context", "build"]).exit_code == 0
+
+    current = tomllib.loads(
+        (repository / ".tracewise" / "context" / "current.toml").read_text()
+    )
+    manifest_path = (
+        repository
+        / ".tracewise"
+        / "context"
+        / "snapshots"
+        / current["snapshot"]["id"]
+        / "manifest.json"
+    )
+    assert json.loads(manifest_path.read_text())["files"] == []
+
+
+def test_context_build_honors_configured_include_paths(
+    tmp_path: Path, monkeypatch: MonkeyPatch
+) -> None:
+    repository = tmp_path / "agent-project"
+    repository.mkdir()
+    subprocess.run(["git", "init"], cwd=repository, check=True)
+    (repository / "src").mkdir()
+    (repository / "src" / "agent.py").write_text("pass\n")
+    (repository / "tool.py").write_text("pass\n")
+    subprocess.run(["git", "add", "."], cwd=repository, check=True)
+    monkeypatch.chdir(repository)
+    assert runner.invoke(app, ["init"]).exit_code == 0
+    config_path = repository / ".tracewise" / "config.toml"
+    config_path.write_text(
+        config_path.read_text().replace(
+            'include_paths = ["."]', 'include_paths = ["src/**"]'
+        )
+    )
+
+    assert runner.invoke(app, ["context", "build"]).exit_code == 0
+
+    current = tomllib.loads(
+        (repository / ".tracewise" / "context" / "current.toml").read_text()
+    )
+    manifest_path = (
+        repository
+        / ".tracewise"
+        / "context"
+        / "snapshots"
+        / current["snapshot"]["id"]
+        / "manifest.json"
+    )
+    paths = [entry["path"] for entry in json.loads(manifest_path.read_text())["files"]]
+    assert paths == ["src/agent.py"]
 
 
 def test_context_build_extracts_direct_python_calls(

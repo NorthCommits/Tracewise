@@ -24,6 +24,10 @@ its contents or contacting Supabase or model providers.
 `tracewise context build` creates a local, versioned manifest of Git-tracked
 files while excluding `.env` files and Tracewise artifacts.
 
+The generated configuration includes non-secret include/exclude paths, trace
+redaction fields, and the names of the Supabase environment variables. It never
+writes credential values.
+
 ## Current scope
 
 The implemented foundation includes local project initialization and the

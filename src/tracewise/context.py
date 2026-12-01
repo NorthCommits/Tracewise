@@ -9,13 +9,19 @@ from pathlib import Path
 from uuid import uuid4
 
 
-def build_snapshot(root: Path) -> Path:
+def build_snapshot(
+    root: Path,
+    include_paths: set[str] | None = None,
+    excluded_paths: set[str] | None = None,
+) -> Path:
     result = subprocess.run(
         ["git", "ls-files", "-z"], cwd=root, check=True, capture_output=True
     )
     files = []
     entities = []
     ignored_paths = tracewise_ignored_paths(root)
+    include_paths = include_paths or {"."}
+    excluded_paths = excluded_paths or set()
     for raw_path in result.stdout.split(b"\0"):
         if raw_path:
             relative_path = Path(raw_path.decode())
@@ -23,6 +29,8 @@ def build_snapshot(root: Path) -> Path:
                 relative_path.name != ".env"
                 and ".tracewise" not in relative_path.parts
                 and not is_tracewise_ignored(relative_path, ignored_paths)
+                and not is_tracewise_ignored(relative_path, excluded_paths)
+                and is_included(relative_path, include_paths)
             ):
                 content = (root / relative_path).read_bytes()
                 files.append(
@@ -67,6 +75,10 @@ def tracewise_ignored_paths(root: Path) -> set[str]:
 
 def is_tracewise_ignored(path: Path, patterns: set[str]) -> bool:
     return any(fnmatch.fnmatch(path.as_posix(), pattern) for pattern in patterns)
+
+
+def is_included(path: Path, patterns: set[str]) -> bool:
+    return "." in patterns or is_tracewise_ignored(path, patterns)
 
 
 def git_commit(root: Path) -> str | None:

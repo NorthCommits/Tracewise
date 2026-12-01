@@ -70,8 +70,12 @@ def doctor(
 def build_context() -> None:
     try:
         root = find_git_root(Path("."))
-        load_initialized_project(root)
-        manifest_path = build_snapshot(root)
+        config = load_initialized_project(root)
+        manifest_path = build_snapshot(
+            root,
+            include_paths=set(config.include_paths),
+            excluded_paths=set(config.exclude_paths),
+        )
     except (
         GitRepositoryNotFoundError,
         WorkspaceNotFoundError,
